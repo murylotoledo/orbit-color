@@ -267,7 +267,25 @@ export default function PluginOrbitColorSystem() {
   const lightnessGradient = `linear-gradient(90deg, hsl(${hsl.h}, ${hsl.s}%, 0%), hsl(${hsl.h}, ${hsl.s}%, 50%), hsl(${hsl.h}, ${hsl.s}%, 100%))`;
 
   const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
+    // Fallback method for copying text
+    const textArea = document.createElement('textarea');
+    textArea.value = text;
+    textArea.style.position = 'fixed';
+    textArea.style.left = '-999999px';
+    textArea.style.top = '-999999px';
+    document.body.appendChild(textArea);
+    textArea.focus();
+    textArea.select();
+    
+    try {
+      document.execCommand('copy');
+      textArea.remove();
+      // Optional: Show a visual feedback
+      console.log('Copied:', text);
+    } catch (err) {
+      console.error('Failed to copy text: ', err);
+      textArea.remove();
+    }
   };
 
   return (
@@ -488,7 +506,7 @@ export default function PluginOrbitColorSystem() {
               <div key={scale.name} className="bg-white relative rounded-[12px] shrink-0 w-full">
                 <div className="flex flex-row items-center justify-center overflow-clip rounded-[inherit] size-full">
                   <button
-                    onClick={() => copyToClipboard(displayMode === 'HEX' ? scale.hex : scale.hsl)}
+                    onClick={() => copyToClipboard(scale.hex)}
                     className="content-stretch flex items-center justify-center p-[4px] relative w-full hover:opacity-90 transition-opacity"
                   >
                     <div 
