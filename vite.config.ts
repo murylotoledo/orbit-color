@@ -1,10 +1,10 @@
-
   import { defineConfig } from 'vite';
   import react from '@vitejs/plugin-react-swc';
+  import { viteSingleFile } from 'vite-plugin-singlefile';
   import path from 'path';
 
   export default defineConfig({
-    plugins: [react()],
+    plugins: [react(), viteSingleFile()],
     resolve: {
       extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],
       alias: {
@@ -51,7 +51,19 @@
     },
     build: {
       target: 'esnext',
-      outDir: 'build',
+      outDir: 'dist', // Standard Figma plugin output directory
+      emptyOutDir: false,
+      assetsInlineLimit: 100000000,
+      chunkSizeWarningLimit: 100000000,
+      cssCodeSplit: false,
+      rollupOptions: {
+        input: {
+          index: path.resolve(__dirname, 'index.html'),
+        },
+        output: {
+          entryFileNames: '[name].js',
+        },
+      },
     },
     server: {
       port: 3000,

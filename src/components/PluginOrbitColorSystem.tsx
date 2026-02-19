@@ -43,20 +43,88 @@ function hexToHsl(hex: string): { h: number; s: number; l: number } {
   };
 }
 
+function isColorLight(hex: string): boolean {
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  if (!result) return true;
+  
+  const r = parseInt(result[1], 16);
+  const g = parseInt(result[2], 16);
+  const b = parseInt(result[3], 16);
+  
+  // YIQ equation from 0 to 255
+  const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
+  return yiq >= 128;
+}
+
 function generateColorScale(baseH: number, baseS: number, baseL: number) {
-  const scales = [
-    { name: '50', l: 97, s: baseS * 0.4 },
-    { name: '100', l: 93, s: baseS * 0.5 },
-    { name: '200', l: 86, s: baseS * 0.6 },
-    { name: '300', l: 76, s: baseS * 0.7 },
-    { name: '400', l: 65, s: baseS * 0.85 },
-    { name: '500', l: 56, s: baseS * 0.95 },
-    { name: '600', l: baseL, s: baseS, isBase: true },
-    { name: '700', l: baseL - 9, s: baseS * 1.05 },
-    { name: '800', l: baseL - 18, s: baseS * 0.95 },
-    { name: '900', l: baseL - 25, s: baseS * 0.85 },
-    { name: '950', l: baseL - 35, s: baseS * 0.75 },
-  ];
+    // Generate scales based on interpolation
+    
+    const stepMap = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+    
+    // Ideal lightness values for each step (approximate standard distribution)
+    const idealLightness = [97, 94, 86, 76, 66, 56, 46, 36, 26, 16, 10];
+    
+    // Find the step index that has the closest ideal lightness to our baseL
+    // This allows the base color to "float" to its natural position in the scale
+    let closestIndex = 0;
+    let minDiff = 100;
+    
+    idealLightness.forEach((ideal, index) => {
+        const diff = Math.abs(ideal - baseL);
+        if (diff < minDiff) {
+            minDiff = diff;
+            closestIndex = index;
+        }
+    });
+
+    const baseIndex = closestIndex;
+    
+    const scales = stepMap.map((step, i) => {
+        let l: number, s: number;
+        
+        if (i < baseIndex) {
+            // Lighter side
+            // Interpolate L between 98 (at step 0) and baseL (at baseIndex)
+            // If baseIndex is 0, this block won't run much (good)
+            
+            // Normalize t to be 0 at index 0, and 1 at baseIndex
+            const t = i / baseIndex; 
+            
+            // Start lightness: 98
+            const startL = 98;
+            l = startL - (startL - baseL) * t; 
+            
+            // Saturation: linearly increase from low to baseS
+            s = baseS * (0.2 + 0.8 * t); 
+        } else if (i === baseIndex) {
+            // Base color
+            l = baseL;
+            s = baseS;
+        } else {
+            // Darker side
+            // Interpolate from baseL to 5 (at last index)
+            const remainingSteps = stepMap.length - 1 - baseIndex;
+            if (remainingSteps === 0) {
+                 // Base overlaps with last step
+                 l = baseL;
+                 s = baseS;
+            } else {
+                const t = (i - baseIndex) / remainingSteps;
+                const endL = 5;
+                l = baseL - (baseL - endL) * t;
+                
+                // Saturation
+                s = baseS * (1 - 0.1 * t);
+            }
+        }
+
+        return {
+            name: step.toString(),
+            l: Math.max(0, Math.min(100, l)),
+            s: Math.max(0, Math.min(100, s)),
+            isBase: i === baseIndex
+        };
+    });
 
   return scales.map(scale => ({
     name: scale.name,
@@ -148,7 +216,8 @@ function ColorPicker({ color, onChange }: ColorPickerProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(color);
 
-  const handleColorPickerClick = () => {
+  const handleColorPickerClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
     inputRef.current?.click();
   };
 
@@ -190,7 +259,10 @@ function ColorPicker({ color, onChange }: ColorPickerProps) {
         onChange={(e) => onChange(e.target.value)}
         className="absolute opacity-0 pointer-events-none"
       />
-      <div className="bg-[#f9f9f9] basis-0 grow h-[32px] min-h-px min-w-px relative rounded-[4px] shrink-0">
+      <div 
+        className="bg-[#f9f9f9] basis-0 grow h-[32px] min-h-px min-w-px relative rounded-[4px] shrink-0 cursor-text hover:bg-gray-100 transition-colors"
+        onClick={handleTextClick}
+      >
         <div className="flex flex-row items-center size-full">
           <div className="content-stretch flex gap-[8px] items-center p-[8px] relative size-full">
             <div 
@@ -206,14 +278,11 @@ function ColorPicker({ color, onChange }: ColorPickerProps) {
                 onChange={(e) => handleTextChange(e.target.value)}
                 onBlur={handleTextBlur}
                 onKeyDown={handleTextKeyDown}
-                className="font-['Inter:Medium',sans-serif] font-medium leading-[normal] not-italic relative shrink-0 text-[#868686] text-[12px] bg-transparent outline-none uppercase"
+                className="font-['Inter:Medium',sans-serif] font-medium leading-[normal] not-italic relative shrink-0 text-[#868686] text-[12px] bg-transparent outline-none uppercase w-full"
                 maxLength={7}
               />
             ) : (
-              <p 
-                className="font-['Inter:Medium',sans-serif] font-medium leading-[normal] not-italic relative shrink-0 text-[#868686] text-[12px] text-nowrap cursor-text hover:text-[#30302f] transition-colors"
-                onClick={handleTextClick}
-              >
+              <p className="font-['Inter:Medium',sans-serif] font-medium leading-[normal] not-italic relative shrink-0 text-[#868686] text-[12px] text-nowrap transition-colors w-full">
                 {color.toUpperCase()}
               </p>
             )}
@@ -231,6 +300,84 @@ export default function PluginOrbitColorSystem() {
   const [displayMode, setDisplayMode] = useState<'HEX' | 'HSL'>('HEX');
   const [isCollectionOpen, setIsCollectionOpen] = useState(false);
   const [selectedCollection, setSelectedCollection] = useState('+ Create New');
+  const [collections, setCollections] = useState<{ id: string; name: string }[]>([]);
+  const [isGeneratingName, setIsGeneratingName] = useState(false);
+
+  const GEMINI_API_KEY = 'AIzaSyBAHMyd_uW3WCbkysGr19uHybR1aIIym3U';
+
+  const handleGenerateName = async () => {
+    if (isGeneratingName) return;
+    setIsGeneratingName(true);
+
+    setIsGeneratingName(true);
+    // Notify user that AI is generating - persistent
+    parent.postMessage({ 
+      pluginMessage: { 
+        type: 'notify', 
+        message: '✨ Generating name with AI...',
+        options: { timeout: Infinity }
+      } 
+    }, '*');
+
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            contents: [{
+              parts: [{
+                text: `Give me a creative, short, and descriptive name for the color ${baseColor}. Return ONLY the name, nothing else. No quotes, no explanations.`
+              }]
+            }]
+          })
+        }
+      );
+
+      if (!response.ok) {
+        if (response.status === 429) {
+             throw new Error("RATE_LIMIT");
+        }
+        throw new Error("API_ERROR");
+      }
+
+      const data = await response.json();
+      if (data.candidates && data.candidates[0]?.content?.parts[0]?.text) {
+        const generatedName = data.candidates[0].content.parts[0].text.trim();
+        setColorName(generatedName);
+        // Clear the generating notification on success
+        parent.postMessage({ pluginMessage: { type: 'cancel-notify' } }, '*');
+      }
+    } catch (error: any) {
+      console.error('Error generating name:', error);
+      let message = '⚠️ AI Error: Failed to generate name.';
+      if (error.message === "RATE_LIMIT") {
+        message = '⏳ AI Limit Reached. Please try again later.';
+      }
+      parent.postMessage({ pluginMessage: { type: 'notify', message } }, '*');
+    } finally {
+      setIsGeneratingName(false);
+    }
+  };
+
+  useEffect(() => {
+    // Request collections when component mounts
+    parent.postMessage({ pluginMessage: { type: 'get-collections' } }, '*');
+
+    // Listen for response
+    const handleMessage = (event: MessageEvent) => {
+      const msg = event.data.pluginMessage;
+      if (msg && msg.type === 'load-collections') {
+        setCollections(msg.payload);
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, []);
 
   const colorScale = generateColorScale(hsl.h, hsl.s, hsl.l);
 
@@ -282,14 +429,33 @@ export default function PluginOrbitColorSystem() {
       textArea.remove();
       // Optional: Show a visual feedback
       console.log('Copied:', text);
+      parent.postMessage({ pluginMessage: { type: 'notify', message: `${text} Copied successfully` } }, '*');
     } catch (err) {
       console.error('Failed to copy text: ', err);
       textArea.remove();
     }
   };
 
+
+  const handleCreateVariables = () => {
+    // Notify user that variables are being created
+    parent.postMessage({ pluginMessage: { type: 'notify', message: 'Creating variables...' } }, '*');
+    
+    const scale = generateColorScale(hsl.h, hsl.s, hsl.l);
+    parent.postMessage({ 
+      pluginMessage: { 
+        type: 'create-variables', 
+        payload: { 
+          collectionName: selectedCollection === '+ Create New' ? 'Orbit Colors' : selectedCollection,
+          colorName,
+          scales: scale
+        } 
+      } 
+    }, '*');
+  };
+
   return (
-    <div className="bg-[#f7f7f4] content-stretch flex flex-col gap-[4px] items-end overflow-clip p-[4px] relative rounded-[16px] size-full">
+    <div className="bg-[#f7f7f4] content-stretch flex flex-col gap-[4px] items-end p-[4px] relative rounded-[16px] size-full">
       {/* Header */}
       <div className="bg-white h-[56px] relative rounded-[12px] shrink-0 w-full">
         <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
@@ -309,7 +475,7 @@ export default function PluginOrbitColorSystem() {
             <div className="bg-gradient-to-r content-stretch flex from-[rgba(203,97,68,0.1)] h-[16px] items-center justify-center px-[8px] py-0 relative rounded-[1000px] shrink-0 to-[rgba(101,48,34,0)]">
               <p className="font-['Inter:Medium',sans-serif] font-medium leading-[normal] not-italic relative shrink-0 text-[#cb6144] text-[10px] text-nowrap">Color System</p>
             </div>
-            <p className="basis-0 font-['Inter:Medium',sans-serif] font-medium grow leading-[normal] min-h-px min-w-px not-italic relative shrink-0 text-[#868686] text-[12px] text-right">by @murylorique</p>
+            <a href="https://bento.me/murylorique" target="_blank" rel="noopener noreferrer" className="basis-0 font-['Inter:Medium',sans-serif] font-medium grow leading-[normal] min-h-px min-w-px not-italic relative shrink-0 text-[#868686] text-[12px] text-right hover:text-[#30302f] transition-colors">by @murylorique</a>
           </div>
         </div>
         <div aria-hidden="true" className="absolute border border-[rgba(49,48,46,0.11)] border-solid inset-0 pointer-events-none rounded-[12px] shadow-[0px_2px_5px_0px_rgba(0,0,0,0.02)]" />
@@ -406,11 +572,21 @@ export default function PluginOrbitColorSystem() {
                       />
                     </div>
                   </div>
-                  <button className="content-stretch flex items-center justify-center relative rounded-[4px] shrink-0 size-[32px] hover:bg-gray-100 transition-colors">
+                  <button 
+                    className={clsx(
+                      "content-stretch flex items-center justify-center relative rounded-[4px] shrink-0 size-[32px] transition-colors",
+                      isGeneratingName ? "bg-gray-100 cursor-wait" : "hover:bg-gray-100 active:scale-95"
+                    )}
+                    onClick={handleGenerateName}
+                    disabled={isGeneratingName}
+                  >
                     <div className="overflow-clip relative shrink-0 size-[24px]">
-                      <div className="absolute left-1/2 size-[20px] top-1/2 translate-x-[-50%] translate-y-[-50%]">
+                      <div className={clsx(
+                        "absolute left-1/2 size-[20px] top-1/2 translate-x-[-50%] translate-y-[-50%]",
+                        isGeneratingName && "animate-pulse"
+                      )}>
                         <svg fill="none" preserveAspectRatio="none" viewBox="0 0 20 20" className="block size-full">
-                          <path d={svgPaths.p22ff09f0} fill="#868686" />
+                          <path d={svgPaths.p22ff09f0} fill={isGeneratingName ? "#30302f" : "#868686"} />
                         </svg>
                       </div>
                     </div>
@@ -422,32 +598,66 @@ export default function PluginOrbitColorSystem() {
           </div>
 
           {/* Collection */}
-          <div className="bg-white relative rounded-[12px] shrink-0 w-full">
-            <div className="flex flex-col justify-center overflow-clip rounded-[inherit] size-full">
+          <div className="bg-white relative rounded-[12px] shrink-0 w-full" style={{ zIndex: 100 }}>
+            <div className="flex flex-col justify-center rounded-[inherit] size-full">
               <div className="content-stretch flex flex-col gap-[8px] items-start justify-center p-[8px] relative w-full">
                 <p className="font-['Inter:Medium',sans-serif] font-medium leading-[normal] not-italic relative shrink-0 text-[#30302f] text-[12px] text-nowrap">Collection</p>
-                <button 
-                  className="bg-[#f9f9f9] h-[32px] relative rounded-[4px] shrink-0 w-full hover:bg-gray-200 transition-colors"
-                  onClick={() => setIsCollectionOpen(!isCollectionOpen)}
-                >
-                  <div className="flex flex-row items-center size-full">
-                    <div className="content-stretch flex gap-[8px] items-center p-[8px] relative size-full">
-                      <p className="basis-0 font-['Inter:Medium',sans-serif] font-medium grow leading-[normal] min-h-px min-w-px not-italic relative shrink-0 text-[#868686] text-[12px]">{selectedCollection}</p>
-                      <div className="relative shrink-0 size-[20px]">
-                        <svg fill="none" preserveAspectRatio="none" viewBox="0 0 20 20" className="block size-full">
-                          <path d={svgPaths.p3c55300} fill="#868686" />
-                        </svg>
-                      </div>
+                <div className="relative w-full">
+                  <button 
+                    className="bg-[#f9f9f9] h-[32px] rounded-[4px] w-full px-[8px] flex items-center justify-between hover:bg-gray-200 transition-colors gap-2 cursor-pointer"
+                    onClick={() => setIsCollectionOpen(!isCollectionOpen)}
+                  >
+                    <span className="font-['Inter:Medium',sans-serif] font-medium text-[12px] text-[#868686] truncate leading-none text-left flex-1">
+                      {selectedCollection}
+                    </span>
+                    <div className="shrink-0 size-[20px] flex items-center justify-center">
+                      <svg fill="none" preserveAspectRatio="none" viewBox="0 0 20 20" className="block size-full" style={{ transform: isCollectionOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>
+                        <path d={svgPaths.p3c55300} fill="#868686" />
+                      </svg>
                     </div>
-                  </div>
-                </button>
+                  </button>
+                  
+                  {isCollectionOpen && (
+                    <div className="absolute top-[calc(100%+4px)] left-0 w-full bg-white rounded-[4px] shadow-lg border border-gray-100 max-h-[160px] overflow-y-auto" style={{ zIndex: 9999 }}>
+                      <button
+                        className="w-full h-[24px] px-[8px] flex items-center justify-start hover:bg-gray-100 transition-colors gap-2 cursor-pointer"
+                        onClick={() => {
+                          setSelectedCollection('+ Create New');
+                          setIsCollectionOpen(false);
+                        }}
+                      >
+                        <span className="font-['Inter:Medium',sans-serif] font-medium text-[12px] text-[#30302f] truncate leading-none pointer-events-none text-left flex-1">
+                          + Create New
+                        </span>
+                      </button>
+                      {collections.map((col) => (
+                        <button
+                          key={col.id}
+                          className="w-full h-[24px] px-[8px] flex items-center justify-start hover:bg-gray-100 transition-colors gap-2 cursor-pointer"
+                          onClick={() => {
+                            setSelectedCollection(col.name);
+                            setIsCollectionOpen(false);
+                          }}
+                        >
+                          <span className="font-['Inter:Medium',sans-serif] font-medium text-[12px] text-[#868686] truncate leading-none pointer-events-none text-left flex-1">
+                            {col.name}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
             <div aria-hidden="true" className="absolute border border-[rgba(49,48,46,0.11)] border-solid inset-0 pointer-events-none rounded-[12px] shadow-[0px_2px_5px_0px_rgba(0,0,0,0.02)]" />
           </div>
 
           {/* Create Variables Button */}
-          <button className="bg-[#30302f] h-[40px] relative rounded-[12px] shrink-0 w-full hover:bg-[#454544] active:scale-[0.98] transition-all">
+          <button 
+            className="bg-[#30302f] h-[40px] relative rounded-[12px] shrink-0 w-full hover:bg-[#454544] active:scale-[0.98] transition-all cursor-pointer" 
+            style={{ zIndex: 0 }}
+            onClick={handleCreateVariables}
+          >
             <div className="flex flex-row items-center justify-center size-full">
               <div className="content-stretch flex items-center justify-center p-[8px] relative size-full">
                 <p className="font-['Inter:Medium',sans-serif] font-medium leading-[normal] not-italic relative shrink-0 text-[12px] text-nowrap text-white">Create variables</p>
@@ -501,13 +711,13 @@ export default function PluginOrbitColorSystem() {
 
           {/* Color Scale Items */}
           {colorScale.map((scale, index) => {
-            const isLight = hexToHsl(scale.hex).l > 60;
+            const isLight = isColorLight(scale.hex);
             return (
               <div key={scale.name} className="bg-white relative rounded-[12px] shrink-0 w-full">
                 <div className="flex flex-row items-center justify-center overflow-clip rounded-[inherit] size-full">
                   <button
                     onClick={() => copyToClipboard(scale.hex)}
-                    className="content-stretch flex items-center justify-center p-[4px] relative w-full hover:opacity-90 transition-opacity"
+                    className="content-stretch flex items-center justify-center p-[4px] relative w-full hover:opacity-90 transition-opacity cursor-pointer"
                   >
                     <div 
                       className="basis-0 grow h-[40px] min-h-px min-w-px relative rounded-[8px] shrink-0"

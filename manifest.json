@@ -1,0 +1,19 @@
+{
+  "name": "Orbit Color System",
+"id": "1590186542633229797",
+  "api": "1.0.0",
+  "main": "dist/code.js",
+  "ui": "dist/index.html",
+  "capabilities": [],
+  "enableProposedApi": false,
+  "editorType": [
+    "figma",
+    "figjam"
+  ],
+  "networkAccess": {
+    "allowedDomains": [
+      "https://generativelanguage.googleapis.com"
+    ]
+  },
+  "documentAccess": "dynamic-page"
+}
