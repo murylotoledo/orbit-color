@@ -90,12 +90,12 @@ function generateColorScale(baseH: number, baseS: number, baseL: number) {
             // Normalize t to be 0 at index 0, and 1 at baseIndex
             const t = i / baseIndex; 
             
-            // Start lightness: 98
-            const startL = 98;
+            // Start lightness: 96 (was 98, so 50 keeps more color and is less white)
+            const startL = 96;
             l = startL - (startL - baseL) * t; 
             
-            // Saturation: linearly increase from low to baseS
-            s = baseS * (0.2 + 0.8 * t); 
+            // Saturation: keep it even closer to baseS (90% to 100%) to keep 50 very vibrant
+            s = baseS * (0.9 + 0.1 * t); 
         } else if (i === baseIndex) {
             // Base color
             l = baseL;
@@ -712,6 +712,13 @@ export default function PluginOrbitColorSystem() {
           {/* Color Scale Items */}
           {colorScale.map((scale, index) => {
             const isLight = isColorLight(scale.hex);
+            
+            // Derive text color from the generated color scale
+            // Use 950 for light backgrounds and 50 for dark backgrounds
+            const darkTextColor = colorScale.find(c => c.name === '950')?.hex || '#152d56';
+            const lightTextColor = colorScale.find(c => c.name === '50')?.hex || '#eef8ff';
+            const textColor = isLight ? darkTextColor : lightTextColor;
+
             return (
               <div key={scale.name} className="bg-white relative rounded-[12px] shrink-0 w-full">
                 <div className="flex flex-row items-center justify-center overflow-clip rounded-[inherit] size-full">
@@ -724,10 +731,10 @@ export default function PluginOrbitColorSystem() {
                       style={{ backgroundColor: scale.hex }}
                     >
                       <div className="flex flex-row items-center size-full">
-                        <div className={clsx(
-                          "content-stretch flex font-['Inter:Medium',sans-serif] font-medium items-center justify-between leading-[normal] not-italic p-[8px] relative size-full text-[12px] text-nowrap",
-                          isLight ? 'text-[#152d56]' : 'text-[#eef8ff]'
-                        )}>
+                        <div 
+                          className="content-stretch flex font-['Inter:Medium',sans-serif] font-medium items-center justify-between leading-[normal] not-italic p-[8px] relative size-full text-[12px] text-nowrap"
+                          style={{ color: textColor }}
+                        >
                           <p className="relative shrink-0">{scale.name}{scale.isBase ? ' •' : ''}</p>
                           <p className="relative shrink-0">{displayMode === 'HEX' ? scale.hex : scale.hsl}</p>
                         </div>
